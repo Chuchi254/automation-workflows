@@ -1,0 +1,562 @@
+{
+  "name": "Flintwood Blogpost Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1,3,5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -64,
+        0
+      ],
+      "id": "ecb9e92f-6f72-4533-bd1d-9a33ba45655d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        384,
+        0
+      ],
+      "id": "f8eb46fb-db43-49f4-97ad-63c1e77e5e55",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Extract Google Search Results\nconst searchResults = items[0].json.organic || [];\n\n// 2. Extract Past Topics from Supabase\nconst pastContent = items.map(item => {\n    if (item.json.title) {\n        const tags = item.json.tags ? item.json.tags.join(', ') : 'No Tags';\n        return `Title: \"${item.json.title}\" [Tags: ${tags}]`;\n    }\n    return null;\n}).filter(item => item !== null);\n\n// 3. Handle \"First Post\" Scenario\nconst pastContentString = pastContent.length > 0 \n    ? pastContent.join('\\n') \n    : \"NONE (This is the first blog post in the database)\";\n\n// 4. Construct the Final Prompt with FULL Business Context\nreturn {\n  json: {\n    query_context: `\n    CONTEXT:\n    You are the Content Strategist for Flintwood Tech, a diverse engineering and construction service provider in Kenya.\n    \n    FLINTWOOD TECH BUSINESS PROFILE (Our Services):\n    1. CONSTRUCTION PLANT HIRE: Dozers, excavators, rollers, shovels, tippers, and scaffolding rental.\n    2. LOGISTICS & TRANSPORT: Flatbeds for heavy equipment transport.\n    3. TOWING SERVICES: Heavy-duty towing trucks (able to haul trailers).\n    4. BOREHOLE SERVICES: Drilling, fishing (retrieving stuck pumps), pump repairs, and hydrological studies.\n    5. MANUFACTURING & WORKSHOP: Lathes, milling, drilling, and welding (Arc, Aluminum, Gas).\n    6. TYRE & WHEEL CENTER: Tyre repairs, computerized wheel alignment, and balancing.\n    7. ENGINEERING TALENT: Hiring out specialized technicians.\n\n    INPUT DATA:\n    1. CURRENT GOOGLE TRENDS: \n    ${JSON.stringify(searchResults)}\n    \n    2. CONTENT HISTORY (Do Not Repeat): \n    ${pastContentString}\n    \n    TASK:\n    Analyze the search trends. Select ONE high-impact blog topic that promotes one of our 7 business verticals.\n    - Look for opportunities to cross-sell (e.g., \"Why proper wheel alignment matters for heavy construction trucks\").\n    - The topic must be distinct from our content history.\n    \n    OUTPUT JSON ONLY:\n    {\n      \"selected_topic\": \"The Catchy Title\",\n      \"primary_keyword\": \"focus keyword\",\n      \"related_service\": \"e.g. Manufacturing & Workshop\",\n      \"suggested_tags\": [\"tag1\", \"tag2\"],\n      \"target_audience\": \"e.g. Truck owners in Mombasa\",\n      \"rationale\": \"Why this topic matters now\"\n    }\n    `\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        0
+      ],
+      "id": "610dbe08-a271-4449-8a2b-8b7c3b41f8c3",
+      "name": "Format Strategy Prompt"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get the raw text from Gemini\nconst rawText = items[0].json.content.parts[0].text;\n\n// 2. Clean up the formatting (remove ```json and ```)\n// This prevents errors if Gemini adds code blocks\nconst cleanJson = rawText.replace(/```json|```/g, '').trim();\n\n// 3. Parse it into real data\ntry {\n    const strategy = JSON.parse(cleanJson);\n    return { json: strategy };\n} catch (error) {\n    throw new Error(\"Gemini did not return valid JSON. Please re-run the previous node.\");\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        400
+      ],
+      "id": "86422510-cbe8-4c59-b6ec-65cf1ad5b428",
+      "name": "Parse Strategy JSON"
+    },
+    {
+      "parameters": {
+        "content": "**Data Gathering** \nFetches live trends and checks internal history.",
+        "height": 400,
+        "width": 640,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -144
+      ],
+      "id": "ca1f1478-8be5-440b-8b5c-c3a5b3e14b18",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "**AI Strategist**\nAnalyzes data to pick the best topic and service.",
+        "height": 400,
+        "width": 608,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        544,
+        -144
+      ],
+      "id": "2236540d-99a7-4ed5-9e53-6e498b0bae66",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "blog_posts",
+        "limit": 20
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        160,
+        96
+      ],
+      "id": "4926645f-0745-480b-ae8c-65a0bc232598",
+      "name": "Supabase: Fetch History",
+      "credentials": {
+        "supabaseApi": {
+          "id": "LdeNJiyZFEpaix4N",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"q\": \"(borehole drilling permit requirements Kenya OR NEMA license cost Kenya) OR (excavator hire rates per hour Kenya OR heavy machinery logistics Kenya) OR (heavy commercial recovery services Kenya OR mobile crane hire rates) OR (wheel alignment cost Kenya OR signs of bad wheel balancing OR DIY tyre maintenance tips OR computerized wheel balancing benefits OR tyre puncture repair guide)\",\n  \"num\": 10,\n  \"tbs\": \"qdr:y\",\n  \"gl\": \"ke\",\n  \"hl\": \"en\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        160,
+        -96
+      ],
+      "id": "01175b13-3f47-43f8-9717-af808f3410a0",
+      "name": "Google Search: Trends",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "wlKhg2FfryFmzrfT",
+          "name": "Serper API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.0-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.0-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.query_context }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        832,
+        0
+      ],
+      "id": "70ab3385-51c7-4180-ab42-4d5b87709cba",
+      "name": "Gemini: Strategist",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YmIZBf6ebkVjoXfe",
+          "name": "chuchi-dev"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash-image",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash-image (Nano Banana)"
+        },
+        "prompt": "=Create a professional, high-resolution industrial photograph illustrating this topic: \"{{ $('Parse Strategy JSON').first().json.selected_topic }}\".\n\nThe scene must depict \"{{ $('Parse Strategy JSON').first().json.related_service }}\" operations in a realistic Kenyan setting (e.g., a construction site, field survey, or engineering workshop).\n\nVISUAL GUIDELINES FOR CORPORATE REPUTATION:\n- Style: Photorealistic, commercial industrial photography (Shot on Canon EOS 5D style).\n- Lighting: Natural daylight or bright workshop lighting (Golden Hour preferred for outdoor shots).\n- Safety First: If people are visible, they MUST wear standard PPE (hard hats, reflector vests, safety boots).\n- Mood: Reliable, established, technical excellence, heavy-duty.\n- Composition: Clean, sharp focus on the machinery or activity, shallow depth of field.\n- STRICTLY FORBIDDEN: Do not use futuristic neon lights, sci-fi elements, cartoons, or overlay text.",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        208,
+        560
+      ],
+      "id": "3d26f1d7-0189-4f78-afb7-92dc6d3385b1",
+      "name": "Generate an image",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YmIZBf6ebkVjoXfe",
+          "name": "chuchi-dev"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-pro",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-pro"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=Create a detailed blog post brief for Flintwood Tech.\n\nTOPIC: {{ $json.selected_topic }}\nFOCUS KEYWORD: {{ $json.primary_keyword }}\nSERVICE TO PROMOTE: {{ $json.related_service }}\nTARGET AUDIENCE: {{ $json.target_audience }}\nSTRATEGY RATIONALE: {{ $json.rationale }}\n\nTASK:\nWrite a structured content brief.\n- Define the H1 Title.\n- Outline H2 and H3 headings.\n- Specify where to insert technical data (e.g., \"Insert pump specs here\").\n- Define the Call to Action (CTA) pointing to the {{ $json.related_service }} department.\n\nOUTPUT FORMAT (Strict JSON):\n{\n  \"brief_content\": \"The full text of the brief...\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        192,
+        320
+      ],
+      "id": "73c35b51-d0ed-4289-b4f7-cadc9532b17e",
+      "name": "Gemini: Brief Creator",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YmIZBf6ebkVjoXfe",
+          "name": "chuchi-dev"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        576,
+        336
+      ],
+      "id": "068ae15d-0013-4c28-8d22-41aeb5d9e337",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://zjaojkczdsgrxtrdhakx.supabase.co/storage/v1/object/blog-images/blog-feature-{{ $now.toMillis() }}.png",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "image/png"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        416,
+        560
+      ],
+      "id": "942bd923-0f43-4bf2-98b6-3acaf6444f63",
+      "name": "Upload to Storage (HTTP)",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "yo2HiW6fnYzZAeuF",
+          "name": "Supabase Service Role"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "models/gemini-2.5-flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a professional technical writer for Flintwood Tech.\nWrite a complete, 750-word blog post based on the following brief.\n\nBRIEF:\n{{ $json.brief_content }}\n\nGUIDELINES:\n- Use Markdown formatting (H1, H2, H3, bullet points).\n- Tone: Professional, authoritative, yet accessible to Kenyan business owners.\n- Include the keyword \"{{ $('Parse Strategy JSON').item.json.primary_keyword }}\" naturally.\n- DO NOT output the brief again. Just write the article."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        816,
+        336
+      ],
+      "id": "8c2be179-c5d3-4555-bb18-2f7a48e99669",
+      "name": "Gemini: Writer",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "ZIZp3YTfEBrtLRaJ",
+          "name": "Sam-dev288"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Get the Article Text safely\n// Sometimes Gemini outputs 'text' or just the string directly.\nconst writerOutput = items[0].json.content?.parts?.[0]?.text || items[0].json.text || \"\";\n\n// 2. Get the Strategy Data safely\n// We use .first() to ignore pairing issues\nconst strategyNode = $('Parse Strategy JSON').first();\nconst strategy = strategyNode ? strategyNode.json : {};\n\n// 3. Smart Title Detection (The Fix)\n// We look for 'selected_topic', 'title', or 'topic'. If all fail, we create a fallback.\nconst finalTitle = strategy.selected_topic || strategy.title || strategy.topic || `Draft Post ${new Date().toISOString()}`;\n\n// 4. Get the Image URL safely\nlet publicUrl = null;\ntry {\n    const uploadData = $('Upload to Storage (HTTP)').first().json;\n    if (uploadData && uploadData.Key) {\n        const projectId = 'zjaojkczdsgrxtrdhakx'; \n        const bucketName = 'blog-images';\n        const imageKey = uploadData.Key;\n        // Clean the path (remove bucket name if repeated)\n        const cleanPath = imageKey.replace(`${bucketName}/`, '');\n        publicUrl = `https://${projectId}.supabase.co/storage/v1/object/public/${bucketName}/${cleanPath}`;\n    }\n} catch (e) {\n    // If image upload failed or was skipped, we leave it null (allowed by schema)\n    console.log(\"Image processing skipped or failed\");\n}\n\n// 5. Generate a Slug safely\n// If title is missing, we use a timestamp to ensure uniqueness\nconst baseSlug = finalTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');\nconst finalSlug = baseSlug.length > 0 ? baseSlug : `post-${Math.floor(Date.now() / 1000)}`;\n\n// 6. Return the Clean Payload\nreturn {\n  json: {\n    title: finalTitle,\n    content: writerOutput,\n    slug: finalSlug,\n    status: 'draft',\n    tags: strategy.suggested_tags || ['General'],\n    cover_image_url: publicUrl,\n    // author_id: \"YOUR_UUID_HERE\" // Optional: Uncomment and add your UUID if you want to assign it to yourself\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1168,
+        336
+      ],
+      "id": "c1995193-1759-488a-b782-a30af47e9434",
+      "name": "Format DB Payload"
+    },
+    {
+      "parameters": {
+        "tableId": "blog_posts",
+        "dataToSend": "autoMapInputData"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1376,
+        336
+      ],
+      "id": "57e8651b-2158-4a73-8cb6-1769ac6dfd62",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "cq1fgkJmKvZPLVy8",
+          "name": "Supabase Admin"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "**Creative Engine: Parallel Text & Visuals**\nSimultaneously drafts content and generates custom visuals, then merges them into a final article.",
+        "height": 480,
+        "width": 1408,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        256
+      ],
+      "id": "73bedb04-e673-49e2-bbef-71d486d60c63",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {
+        "content": "**CMS Delivery**\nUploads the finalized draft to the Supabase database for review.",
+        "height": 480
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1312,
+        256
+      ],
+      "id": "b0ae2c7e-0ae7-4226-a184-e862ab86a3dd",
+      "name": "Sticky Note3"
+    }
+  ],
+  "pinData": {
+    "Schedule Trigger": [
+      {
+        "json": {
+          "timestamp": "2025-12-01T09:00:00.012+03:00",
+          "Readable date": "December 1st 2025, 9:00:00 am",
+          "Readable time": "9:00:00 am",
+          "Day of week": "Monday",
+          "Year": "2025",
+          "Month": "December",
+          "Day of month": "01",
+          "Hour": "09",
+          "Minute": "00",
+          "Second": "00",
+          "Timezone": "Africa/Nairobi (UTC+03:00)"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Google Search: Trends",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Supabase: Fetch History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Format Strategy Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Strategy Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini: Strategist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase: Fetch History": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Google Search: Trends": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: Strategist": {
+      "main": [
+        [
+          {
+            "node": "Parse Strategy JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Strategy JSON": {
+      "main": [
+        [
+          {
+            "node": "Gemini: Brief Creator",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate an image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini: Brief Creator": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate an image": {
+      "main": [
+        [
+          {
+            "node": "Upload to Storage (HTTP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Gemini: Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Storage (HTTP)": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Gemini: Writer": {
+      "main": [
+        [
+          {
+            "node": "Format DB Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format DB Payload": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Africa/Nairobi",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "errorWorkflow": "0lCmrffdDvtokvXf"
+  },
+  "versionId": "ad79ed7c-b5f5-490d-b9d4-6b4e0db410a6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "691d74809ee237870aa32eda629ce107b27f52f49f92fdb73cf0163b4a970b58"
+  },
+  "id": "0lCmrffdDvtokvXf",
+  "tags": []
+}
